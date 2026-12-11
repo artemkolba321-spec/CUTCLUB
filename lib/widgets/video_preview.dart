@@ -1,10 +1,259 @@
-import 'dart:async';import 'package:flutter/material.dart';import 'package:media_kit/media_kit.dart';import 'package:media_kit_video/media_kit_video.dart';import '../models/timeline_clip.dart';
-class VideoPreview extends StatefulWidget{const VideoPreview({super.key,required this.clip});final TimelineClip? clip;@override State<VideoPreview> createState()=>_VideoPreviewState();}
-class _VideoPreviewState extends State<VideoPreview>{late final player=Player();late final controller=VideoController(player);StreamSubscription<String>? errors;StreamSubscription<Duration>? posSub,durSub;Duration pos=Duration.zero,dur=Duration.zero;String? path,error;bool loading=false;
- @override void initState(){super.initState();posSub=player.stream.position.listen((v){if(mounted)setState(()=>pos=v);});durSub=player.stream.duration.listen((v){if(mounted)setState(()=>dur=v);});errors=player.stream.error.listen((v){if(mounted)setState(()=>error=v);});_open();}
- @override void didUpdateWidget(covariant VideoPreview old){super.didUpdateWidget(old);if(widget.clip?.mediaPath!=old.clip?.mediaPath)_open();}
- Future<void> _open()async{final p=widget.clip?.mediaPath;if(p==null||p==path||widget.clip!.isAudio)return;path=p;setState(() { loading=true; error=null; });try{await player.open(Media(p),play:false);}catch(e){if(mounted)setState(()=>error=e.toString());}if(mounted)setState(()=>loading=false);}
- ColorFilter? _filter(TimelineClip? c){if(c==null||c.effect=='none'||c.isAudio)return null;final a=c.intensity;if(c.effect=='mono'){const i=<double>[1.0,0.0,0.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,0.0,0.0,1.0,0.0,0.0,0.0,0.0,0.0,1.0,0.0];const m=<double>[0.2126,0.7152,0.0722,0.0,0.0,0.2126,0.7152,0.0722,0.0,0.0,0.2126,0.7152,0.0722,0.0,0.0,0.0,0.0,0.0,1.0,0.0];return ColorFilter.matrix(List.generate(20,(x)=>i[x]*(1-a)+m[x]*a));}final tint=switch(c.effect){'warm'=>const Color(0xFFFF9B52),'cool'=>const Color(0xFF62A9FF),'vivid'=>const Color(0xFFB45DFF),_=>Colors.transparent};return ColorFilter.mode(tint.withOpacity(a*.28),BlendMode.softLight);}
- String _time(Duration d)=>'${(d.inSeconds~/60).toString().padLeft(2,'0')}:${(d.inSeconds%60).toString().padLeft(2,'0')}';
- @override void dispose(){posSub?.cancel();durSub?.cancel();errors?.cancel();player.dispose();super.dispose();}
- @override Widget build(BuildContext context)=>Container(color:const Color(0xFF08080C),child:Column(children:[Expanded(child:Center(child:widget.clip==null?const Text('Select a clip to preview',style:TextStyle(color:Colors.grey)):widget.clip!.isAudio?const Text('Audio clip selected',style:TextStyle(color:Colors.grey)):loading?const CircularProgressIndicator():error!=null?Text(error!,style:const TextStyle(color:Colors.orange)):AspectRatio(aspectRatio:16/9,child:ColorFiltered(colorFilter:_filter(widget.clip)??const ColorFilter.mode(Colors.transparent,BlendMode.dst),child:Video(controller:controller))))),SizedBox(height:48,child:Row(children:[IconButton(onPressed:widget.clip==null||widget.clip!.isAudio?null:()=>player.playOrPause(),icon:StreamBuilder<bool>(stream:player.stream.playing,initialData:player.state.playing,builder:(c,s)=>Icon(s.data==true?Icons.pause:Icons.play_arrow))),Text(_time(pos),style:const TextStyle(fontSize:10)),Expanded(child:Slider(value:dur.inMilliseconds<=0?0:pos.inMilliseconds.clamp(0,dur.inMilliseconds).toDouble(),max:dur.inMilliseconds<=0?1:dur.inMilliseconds.toDouble(),onChanged:widget.clip==null?null:(v)=>player.seek(Duration(milliseconds:v.round())))),Text(_time(dur),style:const TextStyle(fontSize:10)),const SizedBox(width:12)]))]));}
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+
+import '../models/timeline_clip.dart';
+
+class VideoPreview extends StatefulWidget {
+  const VideoPreview({super.key, required this.clip});
+
+  final TimelineClip? clip;
+
+  @override
+  State<VideoPreview> createState() => _VideoPreviewState();
+}
+
+class _VideoPreviewState extends State<VideoPreview> {
+  late final Player player = Player();
+  late final VideoController controller = VideoController(player);
+
+  StreamSubscription<Duration>? _positionSubscription;
+  StreamSubscription<Duration>? _durationSubscription;
+  StreamSubscription<String>? _errorSubscription;
+
+  Duration position = Duration.zero;
+  Duration duration = Duration.zero;
+  String? loadedPath;
+  String? error;
+  bool loading = false;
+  int _loadRequest = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _positionSubscription = player.stream.position.listen((value) {
+      if (mounted) setState(() => position = value);
+    });
+    _durationSubscription = player.stream.duration.listen((value) {
+      if (mounted) setState(() => duration = value);
+    });
+    _errorSubscription = player.stream.error.listen((value) {
+      if (mounted) setState(() => error = value);
+    });
+    _loadClip(widget.clip);
+  }
+
+  @override
+  void didUpdateWidget(covariant VideoPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.clip?.mediaPath != widget.clip?.mediaPath ||
+        oldWidget.clip?.isAudio != widget.clip?.isAudio) {
+      _loadClip(widget.clip);
+    }
+  }
+
+  Future<void> _loadClip(TimelineClip? clip) async {
+    final request = ++_loadRequest;
+    final mediaPath = clip?.mediaPath;
+
+    if (clip == null || clip.isAudio || mediaPath == null) {
+      loadedPath = null;
+      if (mounted) {
+        setState(() {
+          loading = false;
+          error = null;
+          position = Duration.zero;
+          duration = Duration.zero;
+        });
+      }
+      await player.stop();
+      return;
+    }
+
+    if (loadedPath == mediaPath && player.state.duration > Duration.zero) {
+      return;
+    }
+
+    loadedPath = mediaPath;
+    if (mounted) {
+      setState(() {
+        loading = true;
+        error = null;
+        position = Duration.zero;
+        duration = Duration.zero;
+      });
+    }
+
+    try {
+      // Start playback as soon as a video is selected. This also makes the
+      // preview useful immediately after dropping a clip on the timeline.
+      await player.open(Media(mediaPath), play: true);
+      if (request == _loadRequest && mounted) {
+        await player.play();
+      }
+    } catch (exception) {
+      if (request == _loadRequest && mounted) {
+        setState(() => error = exception.toString());
+      }
+    } finally {
+      if (request == _loadRequest && mounted) {
+        setState(() => loading = false);
+      }
+    }
+  }
+
+  ColorFilter? _filter(TimelineClip? clip) {
+    if (clip == null || clip.effect == 'none' || clip.isAudio) return null;
+
+    final amount = clip.intensity.clamp(0.0, 1.0);
+    if (clip.effect == 'mono') {
+      const identity = <double>[
+        1, 0, 0, 0, 0,
+        0, 1, 0, 0, 0,
+        0, 0, 1, 0, 0,
+        0, 0, 0, 1, 0,
+      ];
+      const grayscale = <double>[
+        0.2126, 0.7152, 0.0722, 0, 0,
+        0.2126, 0.7152, 0.0722, 0, 0,
+        0.2126, 0.7152, 0.0722, 0, 0,
+        0, 0, 0, 1, 0,
+      ];
+      return ColorFilter.matrix(
+        List.generate(
+          20,
+          (index) => identity[index] * (1 - amount) +
+              grayscale[index] * amount,
+        ),
+      );
+    }
+
+    final tint = switch (clip.effect) {
+      'warm' => const Color(0xFFFF9B52),
+      'cool' => const Color(0xFF62A9FF),
+      'vivid' => const Color(0xFFB45DFF),
+      _ => Colors.transparent,
+    };
+    return ColorFilter.mode(
+      tint.withOpacity(amount * 0.28),
+      BlendMode.softLight,
+    );
+  }
+
+  String _formatTime(Duration value) {
+    final minutes = value.inMinutes.toString().padLeft(2, '0');
+    final seconds = (value.inSeconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
+  @override
+  void dispose() {
+    _loadRequest++;
+    _positionSubscription?.cancel();
+    _durationSubscription?.cancel();
+    _errorSubscription?.cancel();
+    player.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final clip = widget.clip;
+    final isAudio = clip?.isAudio ?? false;
+    final sliderMax = duration.inMilliseconds > 0
+        ? duration.inMilliseconds.toDouble()
+        : 1.0;
+    final sliderValue = position.inMilliseconds
+        .clamp(0, duration.inMilliseconds > 0 ? duration.inMilliseconds : 0)
+        .toDouble();
+
+    return Container(
+      color: const Color(0xFF08080C),
+      child: Column(
+        children: [
+          Expanded(
+            child: Center(
+              child: clip == null
+                  ? const Text(
+                      'Select a video clip to preview',
+                      style: TextStyle(color: Colors.grey),
+                    )
+                  : isAudio
+                      ? const Text(
+                          'Audio clip selected',
+                          style: TextStyle(color: Colors.grey),
+                        )
+                      : loading
+                          ? const CircularProgressIndicator()
+                          : error != null
+                              ? Padding(
+                                  padding: const EdgeInsets.all(20),
+                                  child: Text(
+                                    'Could not play this video:\\n$error',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Colors.orange,
+                                    ),
+                                  ),
+                                )
+                              : AspectRatio(
+                                  aspectRatio: 16 / 9,
+                                  child: ColorFiltered(
+                                    colorFilter: _filter(clip) ??
+                                        const ColorFilter.mode(
+                                          Colors.transparent,
+                                          BlendMode.dst,
+                                        ),
+                                    child: Video(controller: controller),
+                                  ),
+                                ),
+            ),
+          ),
+          SizedBox(
+            height: 48,
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: clip == null || isAudio || loading
+                      ? null
+                      : () => player.playOrPause(),
+                  icon: StreamBuilder<bool>(
+                    stream: player.stream.playing,
+                    initialData: player.state.playing,
+                    builder: (context, snapshot) => Icon(
+                      snapshot.data == true
+                          ? Icons.pause
+                          : Icons.play_arrow,
+                    ),
+                  ),
+                ),
+                Text(
+                  _formatTime(position),
+                  style: const TextStyle(fontSize: 10),
+                ),
+                Expanded(
+                  child: Slider(
+                    value: sliderValue.clamp(0.0, sliderMax),
+                    max: sliderMax,
+                    onChanged: clip == null || isAudio || duration == Duration.zero
+                        ? null
+                        : (value) => player.seek(
+                              Duration(milliseconds: value.round()),
+                            ),
+                  ),
+                ),
+                Text(
+                  _formatTime(duration),
+                  style: const TextStyle(fontSize: 10),
+                ),
+                const SizedBox(width: 12),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
