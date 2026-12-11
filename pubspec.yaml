@@ -1,7 +1,7 @@
 name: cut_club
 description: "A Linux-first, local-first AI-assisted desktop video editor."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ^3.13.7
@@ -10,6 +10,8 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
+  path_provider: ^2.1.5
+  file_picker: ^10.3.7
 
 dev_dependencies:
   flutter_test:
