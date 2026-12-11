@@ -18,6 +18,13 @@ class MediaTools {
     } catch (_) { return null; }
   }
 
+  static Future<bool> hasAudio(String path) async {
+    try {
+      final result = await Process.run('ffprobe', ['-v','error','-select_streams','a:0','-show_entries','stream=codec_type','-of','csv=p=0',path]);
+      return result.exitCode == 0 && '${result.stdout}'.trim().isNotEmpty;
+    } catch (_) { return false; }
+  }
+
   static Future<ExportResult> exportProject({required List<TimelineClip> clips, required String outputPath, required void Function(String) onProgress}) async {
     final videos = clips.where((c) => !c.isAudio).toList()..sort((a,b) => a.start.compareTo(b.start));
     final audios = clips.where((c) => c.isAudio).toList()..sort((a,b) => a.start.compareTo(b.start));
@@ -44,8 +51,10 @@ class MediaTools {
     final audioLabels=<String>[];
     for (var i=0; i<videos.length; i++) {
       final c=videos[i]; final label='va$i';
-      filters.add('[$i:a:0]atrim=duration=${c.duration.toStringAsFixed(3)},asetpts=PTS-STARTPTS,volume=1[$label]');
-      audioLabels.add('[$label]');
+      if (await hasAudio(c.mediaPath)) {
+        filters.add('[$i:a:0]atrim=duration=${c.duration.toStringAsFixed(3)},asetpts=PTS-STARTPTS,volume=1[$label]');
+        audioLabels.add('[$label]');
+      }
     }
     for (var i=0; i<audios.length; i++) {
       final c=audios[i]; final input=videos.length+i; final label='a$i'; final delay=(c.start*1000).round();
