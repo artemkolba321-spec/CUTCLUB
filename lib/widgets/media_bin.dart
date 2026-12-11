@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../app.dart';
+import '../models/timeline_clip.dart';
 
 class MediaBin extends StatelessWidget {
   const MediaBin({
@@ -21,11 +22,6 @@ class MediaBin extends StatelessWidget {
   final bool importing;
 
   String _name(String path) => path.split(Platform.pathSeparator).last;
-
-  bool _isAudio(String path) {
-    return const {'mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac', 'opus'}
-        .contains(path.split('.').last.toLowerCase());
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +104,7 @@ class MediaBin extends StatelessWidget {
                               style: TextStyle(fontWeight: FontWeight.w600)),
                           const SizedBox(height: 5),
                           const Text(
-                            'Добавь видео или аудио, затем перетащи его на таймлайн.',
+                            'Добавь видео, изображения или аудио, затем перетащи их на таймлайн.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: CutClubColors.textMuted,
@@ -127,7 +123,8 @@ class MediaBin extends StatelessWidget {
                     itemBuilder: (context, index) {
                       final path = paths[index];
                       final exists = File(path).existsSync();
-                      final audio = _isAudio(path);
+                      final audio = TimelineClip.isAudioPath(path);
+                      final image = TimelineClip.isImagePath(path);
                       return Draggable<String>(
                         data: path,
                         dragAnchorStrategy: pointerDragAnchorStrategy,
@@ -166,7 +163,9 @@ class MediaBin extends StatelessWidget {
                                     child: Icon(
                                       audio
                                           ? Icons.graphic_eq
-                                          : Icons.movie_outlined,
+                                          : image
+                                              ? Icons.image_outlined
+                                              : Icons.movie_outlined,
                                       color: !exists
                                           ? CutClubColors.danger
                                           : audio
@@ -192,9 +191,13 @@ class MediaBin extends StatelessWidget {
                                         ),
                                         const SizedBox(height: 3),
                                         Text(
-                                          exists
-                                              ? (audio ? 'AUDIO FILE' : 'VIDEO FILE')
-                                              : 'FILE NOT FOUND',
+                                          !exists
+                                              ? 'FILE NOT FOUND'
+                                              : audio
+                                                  ? 'AUDIO FILE'
+                                                  : image
+                                                      ? 'IMAGE FILE'
+                                                      : 'VIDEO FILE',
                                           style: const TextStyle(
                                             color: CutClubColors.textMuted,
                                             fontSize: 8,

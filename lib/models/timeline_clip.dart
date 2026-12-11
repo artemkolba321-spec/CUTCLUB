@@ -23,10 +23,34 @@ class TimelineClip {
     'mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac', 'opus',
   };
 
-  bool get isAudio {
-    final extension = mediaPath.split('.').last.toLowerCase();
-    return track == 1 || audioExtensions.contains(extension);
-  }
+  static const imageExtensions = {
+    'png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'tif', 'tiff',
+  };
+
+  static const videoExtensions = {
+    'mp4', 'mov', 'm4v', 'avi', 'mkv', 'webm', 'mpeg', 'mpg',
+    '3gp', 'mts', 'm2ts', 'ts', 'wmv', 'flv',
+  };
+
+  static const supportedMediaExtensions = {
+    ...audioExtensions,
+    ...imageExtensions,
+    ...videoExtensions,
+  };
+
+  static String extensionOf(String path) =>
+      path.split('.').last.toLowerCase();
+
+  static bool isImagePath(String path) =>
+      imageExtensions.contains(extensionOf(path));
+
+  static bool isAudioPath(String path) =>
+      audioExtensions.contains(extensionOf(path));
+
+  bool get isImage => !isAudio && isImagePath(mediaPath);
+
+  // Track 1 can also hold extracted audio from a video source.
+  bool get isAudio => track == 1 || isAudioPath(mediaPath);
 
   Map<String, dynamic> toJson() => {
         'id': id,

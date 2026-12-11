@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
@@ -55,7 +56,8 @@ class _VideoPreviewState extends State<VideoPreview> {
   void didUpdateWidget(covariant VideoPreview oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.clip?.mediaPath != widget.clip?.mediaPath ||
-        oldWidget.clip?.isAudio != widget.clip?.isAudio) {
+        oldWidget.clip?.isAudio != widget.clip?.isAudio ||
+        oldWidget.clip?.isImage != widget.clip?.isImage) {
       _loadClip(widget.clip);
     }
   }
@@ -66,6 +68,20 @@ class _VideoPreviewState extends State<VideoPreview> {
 
     if (clip == null || clip.isAudio || mediaPath == null) {
       loadedPath = null;
+      if (mounted) {
+        setState(() {
+          loading = false;
+          error = null;
+          position = Duration.zero;
+          duration = Duration.zero;
+        });
+      }
+      await player.stop();
+      return;
+    }
+
+    if (clip.isImage) {
+      loadedPath = mediaPath;
       if (mounted) {
         setState(() {
           loading = false;
@@ -171,6 +187,7 @@ class _VideoPreviewState extends State<VideoPreview> {
   Widget build(BuildContext context) {
     final clip = widget.clip;
     final isAudio = clip?.isAudio ?? false;
+    final isImage = clip?.isImage ?? false;
     final maxMilliseconds =
         duration.inMilliseconds > 0 ? duration.inMilliseconds : 1;
     final sliderValue =
@@ -190,6 +207,20 @@ class _VideoPreviewState extends State<VideoPreview> {
         title: 'AUDIO CLIP',
         subtitle: 'Аудиофайл добавлен на дорожку AUDIO.',
       );
+    } else if (isImage) {
+      final image = Image.file(
+        File(clip.mediaPath),
+        fit: BoxFit.contain,
+        errorBuilder: (_, error, __) => _PreviewMessage(
+          icon: Icons.broken_image_outlined,
+          title: 'IMAGE ERROR',
+          subtitle: error.toString(),
+          color: CutClubColors.danger,
+        ),
+      );
+      viewer = videoFilter == null
+          ? image
+          : ColorFiltered(colorFilter: videoFilter, child: image);
     } else if (loading) {
       viewer = const Column(
         mainAxisSize: MainAxisSize.min,
@@ -249,7 +280,7 @@ class _VideoPreviewState extends State<VideoPreview> {
                 const SizedBox(width: 10),
                 IconButton(
                   tooltip: 'Play / Pause',
-                  onPressed: clip == null || isAudio || loading
+                  onPressed: clip == null || isAudio || isImage || loading
                       ? null
                       : () => player.playOrPause(),
                   icon: StreamBuilder<bool>(
@@ -276,6 +307,7 @@ class _VideoPreviewState extends State<VideoPreview> {
                     max: maxMilliseconds.toDouble(),
                     onChanged: clip == null ||
                             isAudio ||
+                            isImage ||
                             duration == Duration.zero
                         ? null
                         : (value) => player.seek(
@@ -283,12 +315,14 @@ class _VideoPreviewState extends State<VideoPreview> {
                             ),
                   ),
                 ),
-                Text(_formatTime(duration),
-                    style: const TextStyle(
-                      fontSize: 10,
-                      color: CutClubColors.textMuted,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    )),
+                Text(
+                  isImage ? 'STILL' : _formatTime(duration),
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: CutClubColors.textMuted,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
                 const SizedBox(width: 16),
               ],
             ),

@@ -49,10 +49,8 @@ class _EditorScreenState extends State<EditorScreen> {
     return null;
   }
 
-  bool _isAudioFile(String path) {
-    final extension = path.split('.').last.toLowerCase();
-    return TimelineClip.audioExtensions.contains(extension);
-  }
+  bool _isAudioFile(String path) => TimelineClip.isAudioPath(path);
+  bool _isImageFile(String path) => TimelineClip.isImagePath(path);
 
   Future<void> _persist() async {
     if (mounted) setState(() => saving = true);
@@ -67,13 +65,19 @@ class _EditorScreenState extends State<EditorScreen> {
     setState(() => importing = true);
     try {
       final result = await FilePicker.platform.pickFiles(
-        type: FileType.media,
+        type: FileType.custom,
+        allowedExtensions: TimelineClip.supportedMediaExtensions.toList(),
         allowMultiple: true,
       );
       if (result != null) {
         for (final file in result.files) {
           final path = file.path;
-          if (path != null && !widget.project.mediaPaths.contains(path)) {
+          if (path == null) continue;
+          final extension = TimelineClip.extensionOf(path);
+          if (!TimelineClip.supportedMediaExtensions.contains(extension)) {
+            continue;
+          }
+          if (!widget.project.mediaPaths.contains(path)) {
             widget.project.mediaPaths.add(path);
           }
         }
@@ -90,21 +94,33 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _dropMedia(String path, int requestedTrack, double start) async {
-    final duration = await MediaTools.probeDuration(path);
+    final extension = TimelineClip.extensionOf(path);
+    if (!TimelineClip.supportedMediaExtensions.contains(extension)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Этот формат файла не поддерживается.')),
+      );
+      return;
+    }
+
+    final isAudioFile = _isAudioFile(path);
+    final isImageFile = _isImageFile(path);
+    final duration = isImageFile ? null : await MediaTools.probeDuration(path);
     if (!mounted) return;
     final seconds = duration == null
         ? 5.0
         : (duration.inMilliseconds / 1000).clamp(0.5, 99999).toDouble();
-    final isAudioFile = _isAudioFile(path);
-    final hasEmbeddedAudio =
-        !isAudioFile && await MediaTools.hasAudio(path);
+    final hasEmbeddedAudio = !isAudioFile &&
+        !isImageFile &&
+        await MediaTools.hasAudio(path);
     if (!mounted) return;
     final targetTrack = isAudioFile ? 1 : requestedTrack;
 
     if (targetTrack == 1 && !isAudioFile && !hasEmbeddedAudio) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('В этом видео не найден аудиопоток.'),
+        SnackBar(
+          content: Text(isImageFile
+              ? 'Картинку можно добавить на дорожку VIDEO, не AUDIO.'
+              : 'В этом видео не найден аудиопоток.'),
         ),
       );
       return;

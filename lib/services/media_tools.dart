@@ -15,6 +15,10 @@ class MediaTools {
   static Future<File?> thumbnailFile(String path) {
     return _visualCache.putIfAbsent('thumb:$path', () async {
       try {
+        final source = File(path);
+        if (!await source.exists()) return null;
+        if (TimelineClip.isImagePath(path)) return source;
+
         final target = File(
           '${Directory.systemTemp.path}/cutclub_${path.hashCode}_thumb.jpg',
         );
@@ -50,6 +54,7 @@ class MediaTools {
   }
 
   static Future<Duration?> probeDuration(String path) async {
+    if (TimelineClip.isImagePath(path)) return null;
     try {
       final result = await Process.run('ffprobe', [
         '-v', 'error', '-show_entries', 'format=duration',
@@ -65,6 +70,9 @@ class MediaTools {
   }
 
   static Future<bool> hasAudio(String path) async {
+    if (TimelineClip.isImagePath(path) || TimelineClip.isAudioPath(path)) {
+      return TimelineClip.isAudioPath(path);
+    }
     try {
       final result = await Process.run('ffprobe', [
         '-v', 'error', '-select_streams', 'a:0',
@@ -99,6 +107,14 @@ class MediaTools {
     final args = <String>['-y'];
     final allClips = [...videos, ...audios];
     for (final clip in allClips) {
+      if (clip.isImage) {
+        // Turn a still image into a finite 30 fps input matching its clip length.
+        args.addAll([
+          '-loop', '1',
+          '-framerate', '30',
+          '-t', clip.duration.toStringAsFixed(3),
+        ]);
+      }
       args.addAll(['-i', clip.mediaPath]);
     }
 
@@ -152,7 +168,9 @@ class MediaTools {
           audio.linkedAudio &&
           audio.mediaPath == clip.mediaPath &&
           (audio.start - clip.start).abs() < 0.02);
-      if (await hasAudio(clip.mediaPath) && !hasLinkedLane) {
+      if (!clip.isImage &&
+          await hasAudio(clip.mediaPath) &&
+          !hasLinkedLane) {
         final label = 'va$index';
         final delay = (videoCursor * 1000).round();
         filters.add('[$index:a:0]atrim=duration=${clip.duration.toStringAsFixed(3)},'
