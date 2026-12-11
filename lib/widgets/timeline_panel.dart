@@ -411,7 +411,11 @@ class _TimelineClipTile extends StatelessWidget {
               children: [
                 const SizedBox(width: 7),
                 Icon(
-                  audio ? Icons.graphic_eq : Icons.movie_outlined,
+                  audio
+                      ? Icons.graphic_eq
+                      : clip.isImage
+                          ? Icons.image_outlined
+                          : Icons.movie_outlined,
                   size: 13,
                   color: Colors.white,
                 ),
