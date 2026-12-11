@@ -205,22 +205,25 @@ class _EditorScreenState extends State<EditorScreen> {
       return;
     }
 
-    final firstDuration = clip.duration / 2;
-    final secondJson = clip.toJson()
-      ..['id'] = '${clip.id}_${DateTime.now().microsecondsSinceEpoch}';
+    final target = clip;
+    final firstDuration = target.duration / 2;
+    final secondJson = target.toJson()
+      ..['id'] = '${target.id}_${DateTime.now().microsecondsSinceEpoch}';
     final second = TimelineClip.fromJson(secondJson)
-      ..start = clip.start + firstDuration
-      ..duration = clip.duration - firstDuration;
+      ..start = target.start + firstDuration
+      ..duration = target.duration - firstDuration;
 
-    final linked = widget.project.clips.where((item) =>
-        item.id != clip!.id &&
-        item.mediaPath == clip.mediaPath &&
-        item.track != clip.track &&
-        (item.track == 0 || item.linkedAudio) &&
-        (item.start - clip.start).abs() < 0.02).toList();
+    final linked = target.track == 0 || target.linkedAudio
+        ? widget.project.clips.where((item) =>
+            item.id != target.id &&
+            item.mediaPath == target.mediaPath &&
+            item.track != target.track &&
+            (item.track == 0 || item.linkedAudio) &&
+            (item.start - target.start).abs() < 0.02).toList()
+        : <TimelineClip>[];
 
     setState(() {
-      clip!.duration = firstDuration;
+      target.duration = firstDuration;
       widget.project.clips.add(second);
       for (final companion in linked) {
         final companionJson = companion.toJson()
