@@ -5,7 +5,7 @@ A Linux-first, local-first Flutter video editor.
 ## Current functionality
 
 - Modular project structure and local JSON project persistence.
-- Import local video, audio, and still images (PNG, JPG, WEBP, BMP, GIF, TIFF) into the project bin.
+- Import local video, audio, and still images (PNG, JPG, WEBP, BMP, TIFF) into the project bin.
 - Drag media onto separate VIDEO and AUDIO timeline tracks.
 - Move and resize clips, select and remove clips.
 - Probe source media duration with FFprobe when adding a clip.

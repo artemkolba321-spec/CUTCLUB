@@ -24,12 +24,12 @@ class TimelineClip {
   };
 
   static const imageExtensions = {
-    'png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'tif', 'tiff',
+    'png', 'jpg', 'jpeg', 'webp', 'bmp', 'tif', 'tiff',
   };
 
   static const videoExtensions = {
     'mp4', 'mov', 'm4v', 'avi', 'mkv', 'webm', 'mpeg', 'mpg',
-    '3gp', 'mts', 'm2ts', 'ts', 'wmv', 'flv',
+    '3gp', 'mts', 'm2ts', 'ts', 'wmv', 'flv', 'gif',
   };
 
   static const supportedMediaExtensions = {
