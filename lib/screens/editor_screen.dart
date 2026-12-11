@@ -106,15 +106,6 @@ class _EditorScreenState extends State<EditorScreen> {
 
     final isAudioFile = TimelineClip.isAudioPath(path);
     final isImageFile = TimelineClip.isImagePath(path);
-    if (requestedTrack == 2 && !isImageFile) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('На OVERLAY пока можно добавлять только изображения.'),
-        ),
-      );
-      return;
-    }
-
     final duration = isImageFile ? null : await MediaTools.probeDuration(path);
     if (!mounted) return;
     final seconds = duration == null
@@ -192,6 +183,56 @@ class _EditorScreenState extends State<EditorScreen> {
         return source.linkedAudio ? clip.isVideo : clip.linkedAudio;
       });
       selectedId = null;
+    });
+    await _persist();
+  }
+
+
+  Future<void> _splitSelectedClip() async {
+    TimelineClip? clip;
+    for (final item in widget.project.clips) {
+      if (item.id == selectedId) {
+        clip = item;
+        break;
+      }
+    }
+    if (clip == null || clip.duration < 1.0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Для нарезки нужен клип длиной хотя бы 1 секунду.'),
+        ),
+      );
+      return;
+    }
+
+    final firstDuration = clip.duration / 2;
+    final secondJson = clip.toJson()
+      ..['id'] = '${clip.id}_${DateTime.now().microsecondsSinceEpoch}';
+    final second = TimelineClip.fromJson(secondJson)
+      ..start = clip.start + firstDuration
+      ..duration = clip.duration - firstDuration;
+
+    final linked = widget.project.clips.where((item) =>
+        item.id != clip!.id &&
+        item.mediaPath == clip.mediaPath &&
+        item.track != clip.track &&
+        (item.track == 0 || item.linkedAudio) &&
+        (item.start - clip.start).abs() < 0.02).toList();
+
+    setState(() {
+      clip!.duration = firstDuration;
+      widget.project.clips.add(second);
+      for (final companion in linked) {
+        final companionJson = companion.toJson()
+          ..['id'] = '${companion.id}_${DateTime.now().microsecondsSinceEpoch}';
+        final companionSecond = TimelineClip.fromJson(companionJson)
+          ..start = companion.start + firstDuration
+          ..duration = companion.duration - firstDuration;
+        companion.duration = firstDuration;
+        widget.project.clips.add(companionSecond);
+      }
+      selectedId = second.id;
+      previewPath = null;
     });
     await _persist();
   }
@@ -431,6 +472,7 @@ class _EditorScreenState extends State<EditorScreen> {
                           _updateClip(clip);
                         },
                         onDelete: _deleteClip,
+                        onSplit: _splitSelectedClip,
                         onPlay: _playTimeline,
                         preparingPreview: renderingPreview,
                       ),
