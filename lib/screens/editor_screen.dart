@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../app.dart';
 import '../models/project.dart';
+import '../models/template_preset.dart';
 import '../models/timeline_clip.dart';
 import '../services/media_tools.dart';
 import '../widgets/effects_panel.dart';
@@ -49,9 +50,6 @@ class _EditorScreenState extends State<EditorScreen> {
     return null;
   }
 
-  bool _isAudioFile(String path) => TimelineClip.isAudioPath(path);
-  bool _isImageFile(String path) => TimelineClip.isImagePath(path);
-
   Future<void> _persist() async {
     if (mounted) setState(() => saving = true);
     try {
@@ -93,7 +91,11 @@ class _EditorScreenState extends State<EditorScreen> {
     if (mounted) setState(() => importing = false);
   }
 
-  Future<void> _dropMedia(String path, int requestedTrack, double start) async {
+  Future<void> _dropMedia(
+    String path,
+    int requestedTrack,
+    double start,
+  ) async {
     final extension = TimelineClip.extensionOf(path);
     if (!TimelineClip.supportedMediaExtensions.contains(extension)) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -102,8 +104,17 @@ class _EditorScreenState extends State<EditorScreen> {
       return;
     }
 
-    final isAudioFile = _isAudioFile(path);
-    final isImageFile = _isImageFile(path);
+    final isAudioFile = TimelineClip.isAudioPath(path);
+    final isImageFile = TimelineClip.isImagePath(path);
+    if (requestedTrack == 2 && !isImageFile) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('На OVERLAY пока можно добавлять только изображения.'),
+        ),
+      );
+      return;
+    }
+
     final duration = isImageFile ? null : await MediaTools.probeDuration(path);
     if (!mounted) return;
     final seconds = duration == null
@@ -113,13 +124,13 @@ class _EditorScreenState extends State<EditorScreen> {
         !isImageFile &&
         await MediaTools.hasAudio(path);
     if (!mounted) return;
-    final targetTrack = isAudioFile ? 1 : requestedTrack;
 
+    final targetTrack = isAudioFile ? 1 : requestedTrack;
     if (targetTrack == 1 && !isAudioFile && !hasEmbeddedAudio) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(isImageFile
-              ? 'Картинку можно добавить на дорожку VIDEO, не AUDIO.'
+              ? 'Картинку можно добавить на VIDEO или OVERLAY, не AUDIO.'
               : 'В этом видео не найден аудиопоток.'),
         ),
       );
@@ -178,7 +189,7 @@ class _EditorScreenState extends State<EditorScreen> {
         final sameSource = clip.mediaPath == source.mediaPath &&
             (clip.start - source.start).abs() < 0.02;
         if (!sameSource) return false;
-        return source.linkedAudio ? !clip.isAudio : clip.linkedAudio;
+        return source.linkedAudio ? clip.isVideo : clip.linkedAudio;
       });
       selectedId = null;
     });
@@ -190,6 +201,25 @@ class _EditorScreenState extends State<EditorScreen> {
     await _persist();
   }
 
+  Future<void> _applyTemplate(TemplatePreset preset) async {
+    final clip = selectedId == null ? null : selected;
+    if (clip == null || !preset.canApplyTo(clip)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Выбери совместимый аудио- или видеоклип на таймлайне.'),
+        ),
+      );
+      return;
+    }
+    preset.applyTo(clip);
+    await _updateClip(clip);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Пресет "${preset.name}" применён.')),
+      );
+    }
+  }
+
   void _previewMedia(String path) {
     setState(() {
       previewPath = path;
@@ -199,7 +229,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Future<void> _playTimeline() async {
     if (renderingPreview) return;
-    if (widget.project.clips.where((clip) => !clip.isAudio).isEmpty) {
+    if (widget.project.clips.where((clip) => clip.isVideo).isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Добавь видео на дорожку VIDEO.')),
       );
@@ -236,7 +266,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _exportProject() async {
-    if (widget.project.clips.where((clip) => !clip.isAudio).isEmpty) {
+    if (widget.project.clips.where((clip) => clip.isVideo).isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Добавь видео перед экспортом.')),
       );
@@ -278,8 +308,8 @@ class _EditorScreenState extends State<EditorScreen> {
   @override
   Widget build(BuildContext context) {
     final mediaSize = MediaQuery.sizeOf(context);
-    final leftWidth = mediaSize.width < 1100 ? 215.0 : 252.0;
-    final rightWidth = mediaSize.width < 1100 ? 220.0 : 268.0;
+    final leftWidth = mediaSize.width < 1100 ? 230.0 : 252.0;
+    final rightWidth = mediaSize.width < 1100 ? 238.0 : 278.0;
 
     return Scaffold(
       body: Column(
@@ -373,6 +403,8 @@ class _EditorScreenState extends State<EditorScreen> {
                     onImport: _importMedia,
                     onRemove: _removeMedia,
                     onPreview: _previewMedia,
+                    selectedClip: selectedId == null ? null : selected,
+                    onApplyTemplate: _applyTemplate,
                     importing: importing,
                   ),
                 ),
