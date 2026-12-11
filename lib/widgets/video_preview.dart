@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../app.dart';
 import '../models/timeline_clip.dart';
 
 class VideoPreview extends StatefulWidget {
@@ -40,7 +42,11 @@ class _VideoPreviewState extends State<VideoPreview> {
       if (mounted) setState(() => duration = value);
     });
     _errorSubscription = player.stream.error.listen((value) {
-      if (mounted) setState(() => error = value);
+      if (!mounted) return;
+      setState(() {
+        error = value;
+        loading = false;
+      });
     });
     _loadClip(widget.clip);
   }
@@ -87,15 +93,18 @@ class _VideoPreviewState extends State<VideoPreview> {
     }
 
     try {
-      // Start playback as soon as a video is selected. This also makes the
-      // preview useful immediately after dropping a clip on the timeline.
+      await player.stop();
+      await player.setVolume(100);
       await player.open(Media(mediaPath), play: true);
       if (request == _loadRequest && mounted) {
         await player.play();
       }
     } catch (exception) {
       if (request == _loadRequest && mounted) {
-        setState(() => error = exception.toString());
+        setState(() {
+          error = exception.toString();
+          loading = false;
+        });
       }
     } finally {
       if (request == _loadRequest && mounted) {
@@ -137,7 +146,7 @@ class _VideoPreviewState extends State<VideoPreview> {
       _ => Colors.transparent,
     };
     return ColorFilter.mode(
-      tint.withOpacity(amount * 0.28),
+      tint.withValues(alpha: amount * 0.28),
       BlendMode.softLight,
     );
   }
@@ -162,60 +171,84 @@ class _VideoPreviewState extends State<VideoPreview> {
   Widget build(BuildContext context) {
     final clip = widget.clip;
     final isAudio = clip?.isAudio ?? false;
-    final sliderMax = duration.inMilliseconds > 0
-        ? duration.inMilliseconds.toDouble()
-        : 1.0;
-    final sliderValue = position.inMilliseconds
-        .clamp(0, duration.inMilliseconds > 0 ? duration.inMilliseconds : 0)
-        .toDouble();
+    final maxMilliseconds =
+        duration.inMilliseconds > 0 ? duration.inMilliseconds : 1;
+    final sliderValue =
+        position.inMilliseconds.clamp(0, maxMilliseconds).toDouble();
+    final videoFilter = _filter(clip);
+
+    Widget viewer;
+    if (clip == null) {
+      viewer = const _PreviewMessage(
+        icon: Icons.movie_creation_outlined,
+        title: 'READY TO EDIT',
+        subtitle: 'Выбери клип в Media Pool или на таймлайне.',
+      );
+    } else if (isAudio) {
+      viewer = const _PreviewMessage(
+        icon: Icons.graphic_eq,
+        title: 'AUDIO CLIP',
+        subtitle: 'Аудиофайл добавлен на дорожку AUDIO.',
+      );
+    } else if (loading) {
+      viewer = const Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CircularProgressIndicator(color: CutClubColors.violet),
+          SizedBox(height: 14),
+          Text('Загружаю видео…',
+              style: TextStyle(color: CutClubColors.textMuted, fontSize: 11)),
+        ],
+      );
+    } else if (error != null) {
+      viewer = _PreviewMessage(
+        icon: Icons.warning_amber_rounded,
+        title: 'PREVIEW ERROR',
+        subtitle: error!,
+        color: CutClubColors.danger,
+      );
+    } else {
+      final video = Video(controller: controller);
+      viewer = AspectRatio(
+        aspectRatio: 16 / 9,
+        child: videoFilter == null
+            ? video
+            : ColorFiltered(colorFilter: videoFilter, child: video),
+      );
+    }
 
     return Container(
-      color: const Color(0xFF08080C),
+      color: const Color(0xFF080A0F),
       child: Column(
         children: [
           Expanded(
             child: Center(
-              child: clip == null
-                  ? const Text(
-                      'Select a video clip to preview',
-                      style: TextStyle(color: Colors.grey),
-                    )
-                  : isAudio
-                      ? const Text(
-                          'Audio clip selected',
-                          style: TextStyle(color: Colors.grey),
-                        )
-                      : loading
-                          ? const CircularProgressIndicator()
-                          : error != null
-                              ? Padding(
-                                  padding: const EdgeInsets.all(20),
-                                  child: Text(
-                                    'Could not play this video:\\n$error',
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      color: Colors.orange,
-                                    ),
-                                  ),
-                                )
-                              : AspectRatio(
-                                  aspectRatio: 16 / 9,
-                                  child: ColorFiltered(
-                                    colorFilter: _filter(clip) ??
-                                        const ColorFilter.mode(
-                                          Colors.transparent,
-                                          BlendMode.dst,
-                                        ),
-                                    child: Video(controller: controller),
-                                  ),
-                                ),
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: double.infinity,
+                    height: double.infinity,
+                    color: const Color(0xFF050609),
+                    alignment: Alignment.center,
+                    child: viewer,
+                  ),
+                ),
+              ),
             ),
           ),
-          SizedBox(
-            height: 48,
+          Container(
+            height: 54,
+            decoration: const BoxDecoration(
+              color: CutClubColors.panel,
+              border: Border(top: BorderSide(color: CutClubColors.border)),
+            ),
             child: Row(
               children: [
+                const SizedBox(width: 10),
                 IconButton(
+                  tooltip: 'Play / Pause',
                   onPressed: clip == null || isAudio || loading
                       ? null
                       : () => player.playOrPause(),
@@ -224,32 +257,85 @@ class _VideoPreviewState extends State<VideoPreview> {
                     initialData: player.state.playing,
                     builder: (context, snapshot) => Icon(
                       snapshot.data == true
-                          ? Icons.pause
-                          : Icons.play_arrow,
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      color: CutClubColors.mint,
+                      size: 26,
                     ),
                   ),
                 ),
-                Text(
-                  _formatTime(position),
-                  style: const TextStyle(fontSize: 10),
-                ),
+                Text(_formatTime(position),
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: CutClubColors.textMuted,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    )),
                 Expanded(
                   child: Slider(
-                    value: sliderValue.clamp(0.0, sliderMax),
-                    max: sliderMax,
-                    onChanged: clip == null || isAudio || duration == Duration.zero
+                    value: sliderValue,
+                    max: maxMilliseconds.toDouble(),
+                    onChanged: clip == null ||
+                            isAudio ||
+                            duration == Duration.zero
                         ? null
                         : (value) => player.seek(
                               Duration(milliseconds: value.round()),
                             ),
                   ),
                 ),
-                Text(
-                  _formatTime(duration),
-                  style: const TextStyle(fontSize: 10),
-                ),
-                const SizedBox(width: 12),
+                Text(_formatTime(duration),
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: CutClubColors.textMuted,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    )),
+                const SizedBox(width: 16),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PreviewMessage extends StatelessWidget {
+  const _PreviewMessage({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.color = CutClubColors.textMuted,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 38, color: color),
+          const SizedBox(height: 14),
+          Text(title,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.4,
+                fontSize: 10,
+              )),
+          const SizedBox(height: 8),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: CutClubColors.textMuted,
+              fontSize: 11,
+              height: 1.5,
             ),
           ),
         ],
