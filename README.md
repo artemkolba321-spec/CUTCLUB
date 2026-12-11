@@ -1,53 +1,30 @@
 # Cut Club
 
-**A Linux-first, local-first video editor built around an AI-assisted editing workflow.**
+A Linux-first, local-first Flutter video editor.
 
-Cut Club is a personal video-editing studio designed for creators who want a capable desktop editor on Linux without giving up creative control. The long-term goal is to combine a practical timeline editor with a local AI assistant that can understand editing instructions and operate the editing engine.
+## Functional foundation
 
-## Product direction
+- Modular project structure: models, services, screens, and widgets.
+- Local project metadata and timeline persistence.
+- Import local video and audio into the project bin.
+- Drag media from the bin onto video or audio timeline tracks.
+- Move and resize clips, select and remove clips.
+- Preview selected video with play/pause and seeking.
+- Per-clip color preview presets: original, monochrome, warm, cool, vivid.
 
-- **Project Hub** — create, search, rename, delete, and reopen projects.
-- **Editing workspace** — media bin, effects, audio tools, preview, and a multi-track timeline.
-- **AI editing assistant** — describe an edit in natural language; the assistant turns the request into an editable sequence of timeline operations.
-- **Local-first workflow** — keep project metadata, source footage, and AI processing on the user's machine wherever possible.
-- **Keyboard-driven editing** — fast shortcuts for navigation, speed changes, and effect workflows.
+## Linux dependencies
 
-## Current implementation
+Cut Club uses media_kit for desktop playback. On Debian/Ubuntu install MPV:
 
-The first functional local workflow is now in place:
+    sudo apt install libmpv-dev mpv
 
-- Project metadata is saved as JSON in the operating system's application-support directory.
-- Projects survive application restarts and can be searched, renamed, deleted, and reopened.
-- A project opens an editor workspace.
-- Video and audio files can be selected from disk and listed in the project's Bin.
-- Imported media is referenced by its original file path; Cut Club does not move, duplicate, or delete source footage.
+Then run:
 
-The preview player, editable multi-track timeline, effects processing, export pipeline, and AI assistant are **not implemented yet**. The current timeline and preview areas are placeholders.
+    flutter pub get
+    flutter run -d linux
 
-## Platform and technology
-
-- Flutter desktop UI, with Linux as the primary development and release target.
-- FFmpeg is the planned media-processing foundation.
-- Local AI components are planned for transcription, footage analysis, and editing assistance.
-- Local project metadata uses JSON; media remains in its original location.
-
-## Getting started
-
-Install the Flutter SDK and the Linux desktop development dependencies, then run:
-
-```bash
-flutter doctor -v
-flutter pub get
-flutter run -d linux
-```
-
-To analyze the project:
-
-```bash
-flutter analyze
-flutter test
-```
+Timeline clips currently start at five seconds and can be resized. Effects are preview-only: rendered export, audio mixing, waveform generation, frame-accurate trimming, and Cut Club AI are not implemented yet.
 
 ## License
 
-Cut Club is distributed under the GNU General Public License, version 2 (GPL-2.0), as provided in the `LICENSE` file.
+GNU General Public License, version 2 (GPL-2.0), see LICENSE.
