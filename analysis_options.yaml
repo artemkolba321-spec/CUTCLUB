@@ -2,8 +2,7 @@ include: package:flutter_lints/flutter.yaml
 
 analyzer:
   errors:
-    # The current Flutter SDK marks the legacy material.dart barrel and older APIs deprecated.
-    # Keep the existing import compatible with stable Flutter installations.
+    # Keep deprecated SDK barrel imports suppressed for stable Flutter compatibility.
     deprecated_member_use: ignore
   exclude:
     - build/**
@@ -13,7 +12,3 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
-
-linter:
-  rules:
-    prefer_single_quotes: true
