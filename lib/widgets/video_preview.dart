@@ -304,6 +304,12 @@ class _VideoPreviewState extends State<VideoPreview> {
         subtitle: error!,
         color: CutClubColors.danger,
       );
+    } else if (Platform.isLinux && frameBytes == null && !loading) {
+      viewer = const _PreviewMessage(
+        icon: Icons.hourglass_top_rounded,
+        title: 'DECODING FRAME',
+        subtitle: 'Ожидаю первый кадр от видеодекодера…',
+      );
     } else if (frameBytes != null) {
       final image = Image.memory(
         frameBytes!,
@@ -319,13 +325,17 @@ class _VideoPreviewState extends State<VideoPreview> {
       viewer = videoFilter == null
           ? image
           : ColorFiltered(colorFilter: videoFilter, child: image);
-    } else {
+    } else if (!Platform.isLinux) {
       final video = Video(controller: controller);
       viewer = AspectRatio(
         aspectRatio: 16 / 9,
         child: videoFilter == null
             ? video
             : ColorFiltered(colorFilter: videoFilter, child: video),
+      );
+    } else {
+      viewer = const CircularProgressIndicator(
+        color: CutClubColors.violet,
       );
     }
 
