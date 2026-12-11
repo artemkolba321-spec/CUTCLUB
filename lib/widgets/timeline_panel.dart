@@ -160,21 +160,18 @@ class TimelinePanel extends StatelessWidget {
                 child: Column(
                   children: [
                     _buildLane(
-                      context,
                       0,
                       'VIDEO',
                       CutClubColors.violet,
                       timelineWidth,
                     ),
                     _buildLane(
-                      context,
                       2,
                       'OVERLAY',
                       const Color(0xFF66A5FF),
                       timelineWidth,
                     ),
                     _buildLane(
-                      context,
                       1,
                       'AUDIO',
                       CutClubColors.mint,
@@ -191,7 +188,6 @@ class TimelinePanel extends StatelessWidget {
   }
 
   Widget _buildLane(
-    BuildContext context,
     int track,
     String title,
     Color color,

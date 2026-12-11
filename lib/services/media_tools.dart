@@ -244,10 +244,11 @@ class MediaTools {
       final start = clip.start.clamp(0.0, 999999.0);
       final end = (clip.start + clip.duration).clamp(start, 999999.0);
 
-      filters.add(
-        '[$inputIndex:v:0]scale=iw*$scale:ih*$scale,format=rgba,'
-        'colorchannelmixer=aa=$opacity[$overlayLabel]',
-      );
+      var overlayChain = '[$inputIndex:v:0]scale=iw*$scale:ih*$scale';
+      final overlayEffects = _videoEffectChain(clip);
+      if (overlayEffects.isNotEmpty) overlayChain += ',$overlayEffects';
+      overlayChain += ',format=rgba,colorchannelmixer=aa=$opacity[$overlayLabel]';
+      filters.add(overlayChain);
       filters.add(
         '[$currentVideoLabel][$overlayLabel]'
         'overlay=x=(W-w)*$x:y=(H-h)*$y:eof_action=pass:'
