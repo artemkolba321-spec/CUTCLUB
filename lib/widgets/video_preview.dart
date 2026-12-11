@@ -11,9 +11,10 @@ import '../models/timeline_clip.dart';
 import '../services/media_tools.dart';
 
 class VideoPreview extends StatefulWidget {
-  const VideoPreview({super.key, required this.clip});
+  const VideoPreview({super.key, required this.clip, this.onPositionChanged});
 
   final TimelineClip? clip;
+  final ValueChanged<Duration>? onPositionChanged;
 
   @override
   State<VideoPreview> createState() => _VideoPreviewState();
@@ -43,7 +44,10 @@ class _VideoPreviewState extends State<VideoPreview> {
   void initState() {
     super.initState();
     _positionSubscription = player.stream.position.listen((value) {
-      if (mounted) setState(() => position = value);
+      if (mounted) {
+        setState(() => position = value);
+        widget.onPositionChanged?.call(value);
+      }
     });
     _durationSubscription = player.stream.duration.listen((value) {
       if (mounted) setState(() => duration = value);
@@ -312,10 +316,8 @@ class _VideoPreviewState extends State<VideoPreview> {
         color: CutClubColors.danger,
       );
     } else if (Platform.isLinux && frameBytes == null && !loading) {
-      viewer = const _PreviewMessage(
-        icon: Icons.hourglass_top_rounded,
-        title: 'DECODING FRAME',
-        subtitle: 'Ожидаю первый кадр от видеодекодера…',
+      viewer = const CircularProgressIndicator(
+        color: CutClubColors.violet,
       );
     } else if (frameBytes != null) {
       final image = Image.memory(
