@@ -39,6 +39,14 @@ void main() {
           overlayOpacity: 0.75,
         ),
         TimelineClip(
+          id: 'video-overlay-1',
+          mediaPath: '/home/test/picture_in_picture.mp4',
+          track: 2,
+          start: 2.0,
+          duration: 3.0,
+          overlayScale: 0.5,
+        ),
+        TimelineClip(
           id: 'voice-1',
           mediaPath: '/home/test/voice.wav',
           track: 1,
@@ -70,7 +78,7 @@ void main() {
       '/home/test/logo.png',
       '/home/test/voice.wav',
     ]);
-    expect(restored.clips, hasLength(3));
+    expect(restored.clips, hasLength(4));
 
     final video = restored.clips[0];
     expect(video.isVideo, isTrue);
@@ -86,7 +94,13 @@ void main() {
     expect(overlay.overlayY, 0.15);
     expect(overlay.overlayOpacity, 0.75);
 
-    final audio = restored.clips[2];
+    final videoOverlay = restored.clips[2];
+    expect(videoOverlay.isVideoOverlay, isTrue);
+    expect(videoOverlay.isImage, isFalse);
+    expect(videoOverlay.isVideo, isFalse);
+    expect(videoOverlay.duration, 3.0);
+
+    final audio = restored.clips[3];
     expect(audio.isAudio, isTrue);
     expect(audio.eqEnabled, isTrue);
     expect(audio.eqLowDb, -2);
@@ -111,6 +125,12 @@ void main() {
       track: 2,
       start: 1,
     );
+    final videoOverlay = TimelineClip(
+      id: 'video-overlay',
+      mediaPath: '/home/test/broll.webm',
+      track: 2,
+      start: 1,
+    );
     final audio = TimelineClip(
       id: 'audio',
       mediaPath: '/home/test/music.wav',
@@ -125,6 +145,9 @@ void main() {
     expect(overlay.isVideoOverlay, isTrue);
     expect(overlay.isVideo, isFalse);
     expect(overlay.isAudio, isFalse);
+    expect(videoOverlay.isVideoOverlay, isTrue);
+    expect(videoOverlay.isImage, isFalse);
+    expect(videoOverlay.isVideo, isFalse);
     expect(audio.isImage, isFalse);
     expect(audio.isAudio, isTrue);
     expect(TimelineClip.supportedMediaExtensions, contains('png'));
