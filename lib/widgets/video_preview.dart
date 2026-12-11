@@ -309,6 +309,12 @@ class _VideoPreviewState extends State<VideoPreview> {
         frameBytes!,
         fit: BoxFit.contain,
         gaplessPlayback: true,
+        errorBuilder: (_, imageError, _) => _PreviewMessage(
+          icon: Icons.broken_image_outlined,
+          title: 'FRAME ERROR',
+          subtitle: imageError.toString(),
+          color: CutClubColors.danger,
+        ),
       );
       viewer = videoFilter == null
           ? image
