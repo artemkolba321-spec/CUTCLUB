@@ -79,7 +79,7 @@ class _HubState extends State<Hub> {
   @override void dispose(){search.dispose();super.dispose();}
   Future<void> _load() async {
     final result=await store.load();
-    if(mounted)setState(()=>{projects=result,loading=false});
+    if(mounted)setState(() { projects=result; loading=false; });
   }
   Future<void> _save() async {
     try { await store.save(projects); }
