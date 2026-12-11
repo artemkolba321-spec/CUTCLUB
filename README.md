@@ -6,19 +6,30 @@ Cut Club is a personal video-editing studio designed for creators who want a cap
 
 ## Product direction
 
-- **Project Hub** — recent projects, new projects, and ideas for the next video.
+- **Project Hub** — create, search, rename, delete, and reopen projects.
 - **Editing workspace** — media bin, effects, audio tools, preview, and a multi-track timeline.
 - **AI editing assistant** — describe an edit in natural language; the assistant turns the request into an editable sequence of timeline operations.
-- **Local-first workflow** — keep source footage and AI processing on the user's machine wherever possible.
+- **Local-first workflow** — keep project metadata, source footage, and AI processing on the user's machine wherever possible.
 - **Keyboard-driven editing** — fast shortcuts for navigation, speed changes, and effect workflows.
+
+## Current implementation
+
+The first functional local workflow is now in place:
+
+- Project metadata is saved as JSON in the operating system's application-support directory.
+- Projects survive application restarts and can be searched, renamed, deleted, and reopened.
+- A project opens an editor workspace.
+- Video and audio files can be selected from disk and listed in the project's Bin.
+- Imported media is referenced by its original file path; Cut Club does not move, duplicate, or delete source footage.
+
+The preview player, editable multi-track timeline, effects processing, export pipeline, and AI assistant are **not implemented yet**. The current timeline and preview areas are placeholders.
 
 ## Platform and technology
 
 - Flutter desktop UI, with Linux as the primary development and release target.
 - FFmpeg is the planned media-processing foundation.
 - Local AI components are planned for transcription, footage analysis, and editing assistance.
-
-The implementation is being developed incrementally. The current build is the first Project Hub UI prototype; editing, media processing, and AI features are not implemented yet.
+- Local project metadata uses JSON; media remains in its original location.
 
 ## Getting started
 
