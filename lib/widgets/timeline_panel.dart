@@ -19,6 +19,7 @@ class TimelinePanel extends StatelessWidget {
     required this.onSplit,
     required this.onPlay,
     this.preparingPreview = false,
+    this.playheadSeconds = 0,
   });
 
   final List<TimelineClip> clips;
@@ -31,6 +32,7 @@ class TimelinePanel extends StatelessWidget {
   final VoidCallback onSplit;
   final VoidCallback onPlay;
   final bool preparingPreview;
+  final double playheadSeconds;
 
   static const double pixelsPerSecond = 58;
   static const double labelWidth = 94;
@@ -280,6 +282,13 @@ class TimelinePanel extends StatelessWidget {
                   painter: _TimelineGridPainter(width),
                   child: Stack(
                     children: [
+                      if (playheadSeconds >= 0 && playheadSeconds * pixelsPerSecond <= width)
+                        Positioned(
+                          left: playheadSeconds * pixelsPerSecond - 1,
+                          top: 0,
+                          bottom: 0,
+                          child: Container(width: 2, color: const Color(0xFFFF5B68)),
+                        ),
                       if (items.isEmpty)
                         Positioned(
                           left: 14,
