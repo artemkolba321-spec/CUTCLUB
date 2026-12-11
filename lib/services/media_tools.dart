@@ -65,10 +65,10 @@ class MediaTools {
       final clip=videos[i]; final label='v$i';
       var chain='[$i:v:0]trim=duration=${clip.duration.toStringAsFixed(3)},setpts=PTS-STARTPTS,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30';
       switch (clip.effect) {
-        case 'mono': chain += ',hue=s=0'; break;
-        case 'warm': chain += ',colorbalance=rs=0.08:gs=0.02:bs=-0.08'; break;
-        case 'cool': chain += ',colorbalance=rs=-0.08:gs=0.01:bs=0.08'; break;
-        case 'vivid': chain += ',eq=saturation=1.5:contrast=1.08'; break;
+        case 'mono': chain += ',hue=s=${(1 - clip.intensity.clamp(0, 1)).toStringAsFixed(2)}'; break;
+        case 'warm': final amount=clip.intensity.clamp(0,1); chain += ',colorbalance=rs=${(0.10*amount).toStringAsFixed(3)}:gs=${(0.025*amount).toStringAsFixed(3)}:bs=${(-0.10*amount).toStringAsFixed(3)}'; break;
+        case 'cool': final amount=clip.intensity.clamp(0,1); chain += ',colorbalance=rs=${(-0.10*amount).toStringAsFixed(3)}:gs=${(0.015*amount).toStringAsFixed(3)}:bs=${(0.10*amount).toStringAsFixed(3)}'; break;
+        case 'vivid': final amount=clip.intensity.clamp(0,1); chain += ',eq=saturation=${(1+0.7*amount).toStringAsFixed(2)}:contrast=${(1+0.10*amount).toStringAsFixed(2)}'; break;
       }
       filters.add('$chain[$label]'); videoLabels.add('[$label]');
     }
