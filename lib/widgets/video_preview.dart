@@ -31,6 +31,7 @@ class _VideoPreviewState extends State<VideoPreview> {
   Duration position = Duration.zero;
   Duration duration = Duration.zero;
   String? loadedPath;
+  String? _loadedClipId;
   String? error;
   Uint8List? frameBytes;
   bool loading = false;
@@ -60,9 +61,11 @@ class _VideoPreviewState extends State<VideoPreview> {
   @override
   void didUpdateWidget(covariant VideoPreview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.clip?.mediaPath != widget.clip?.mediaPath ||
+    if (oldWidget.clip?.id != widget.clip?.id ||
+        oldWidget.clip?.mediaPath != widget.clip?.mediaPath ||
         oldWidget.clip?.isAudio != widget.clip?.isAudio ||
-        oldWidget.clip?.isImage != widget.clip?.isImage) {
+        oldWidget.clip?.isImage != widget.clip?.isImage ||
+        oldWidget.clip?.duration != widget.clip?.duration) {
       _loadClip(widget.clip);
     }
   }
@@ -108,6 +111,7 @@ class _VideoPreviewState extends State<VideoPreview> {
 
     if (clip == null || clip.isAudio || mediaPath == null) {
       loadedPath = null;
+      _loadedClipId = null;
       if (mounted) {
         setState(() {
           loading = false;
@@ -123,6 +127,7 @@ class _VideoPreviewState extends State<VideoPreview> {
 
     if (clip.isImage) {
       loadedPath = mediaPath;
+      _loadedClipId = clip.id;
       if (mounted) {
         setState(() {
           loading = true;
@@ -147,12 +152,14 @@ class _VideoPreviewState extends State<VideoPreview> {
       return;
     }
 
-    if (loadedPath == mediaPath && player.state.duration > Duration.zero) {
+    if (_loadedClipId == clip.id && loadedPath == mediaPath &&
+        player.state.duration > Duration.zero) {
       _startFrameCapture();
       return;
     }
 
     loadedPath = mediaPath;
+    _loadedClipId = clip.id;
     if (mounted) {
       setState(() {
         loading = true;
