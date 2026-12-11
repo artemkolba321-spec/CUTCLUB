@@ -34,6 +34,7 @@ class _EditorScreenState extends State<EditorScreen> {
   bool importing = false;
   bool saving = false;
   bool renderingPreview = false;
+  double playheadSeconds = 0;
 
   TimelineClip? get selected {
     for (final clip in widget.project.clips) {
@@ -455,7 +456,20 @@ class _EditorScreenState extends State<EditorScreen> {
                 Expanded(
                   child: Column(
                     children: [
-                      Expanded(child: VideoPreview(clip: selected)),
+                      Expanded(
+                        child: VideoPreview(
+                          clip: selected,
+                          onPositionChanged: (position) {
+                            final currentClip = selected;
+                            final next = position.inMilliseconds / 1000 +
+                                (currentClip?.start ?? 0);
+                            if ((next - playheadSeconds).abs() >= 0.04 &&
+                                mounted) {
+                              setState(() => playheadSeconds = next);
+                            }
+                          },
+                        ),
+                      ),
                       TimelinePanel(
                         clips: widget.project.clips,
                         selectedId: selectedId,
@@ -464,6 +478,7 @@ class _EditorScreenState extends State<EditorScreen> {
                           setState(() {
                             selectedId = clip.id;
                             previewPath = null;
+                            playheadSeconds = clip.start;
                           });
                         },
                         onMove: (clip, value) {
@@ -478,6 +493,7 @@ class _EditorScreenState extends State<EditorScreen> {
                         onSplit: _splitSelectedClip,
                         onPlay: _playTimeline,
                         preparingPreview: renderingPreview,
+                        playheadSeconds: playheadSeconds,
                       ),
                     ],
                   ),
