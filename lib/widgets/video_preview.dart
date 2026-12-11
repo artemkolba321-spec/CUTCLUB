@@ -8,6 +8,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../app.dart';
 import '../models/timeline_clip.dart';
+import '../services/media_tools.dart';
 
 class VideoPreview extends StatefulWidget {
   const VideoPreview({super.key, required this.clip});
@@ -34,6 +35,7 @@ class _VideoPreviewState extends State<VideoPreview> {
   Uint8List? frameBytes;
   bool loading = false;
   bool _capturingFrame = false;
+  File? _imagePreviewFile;
   int _loadRequest = 0;
 
   @override
@@ -123,14 +125,25 @@ class _VideoPreviewState extends State<VideoPreview> {
       loadedPath = mediaPath;
       if (mounted) {
         setState(() {
-          loading = false;
+          loading = true;
           error = null;
           frameBytes = null;
+          _imagePreviewFile = null;
           position = Duration.zero;
           duration = Duration.zero;
         });
       }
       await player.stop();
+      final imageFile = await MediaTools.previewImageFile(mediaPath);
+      if (request == _loadRequest && mounted) {
+        setState(() {
+          _imagePreviewFile = imageFile;
+          loading = false;
+          if (imageFile == null) {
+            error = 'Не удалось прочитать изображение. Проверь файл и формат.';
+          }
+        });
+      }
       return;
     }
 
@@ -251,14 +264,23 @@ class _VideoPreviewState extends State<VideoPreview> {
         title: 'AUDIO CLIP',
         subtitle: 'Аудиофайл находится на дорожке AUDIO.',
       );
+    } else if (isImage && loading) {
+      viewer = const CircularProgressIndicator(color: CutClubColors.violet);
+    } else if (isImage && error != null) {
+      viewer = _PreviewMessage(
+        icon: Icons.broken_image_outlined,
+        title: 'IMAGE ERROR',
+        subtitle: error!,
+        color: CutClubColors.danger,
+      );
     } else if (isImage) {
       final image = Image.file(
-        File(clip.mediaPath),
+        _imagePreviewFile ?? File(clip.mediaPath),
         fit: BoxFit.contain,
-        errorBuilder: (_, error, _) => _PreviewMessage(
+        errorBuilder: (_, imageError, _) => _PreviewMessage(
           icon: Icons.broken_image_outlined,
           title: 'IMAGE ERROR',
-          subtitle: error.toString(),
+          subtitle: imageError.toString(),
           color: CutClubColors.danger,
         ),
       );
