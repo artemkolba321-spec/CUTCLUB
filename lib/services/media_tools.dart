@@ -8,6 +8,31 @@ class ExportResult {
 }
 
 class MediaTools {
+
+  static final Map<String, Future<File?>> _visualCache = {};
+
+  static Future<File?> thumbnailFile(String path) {
+    return _visualCache.putIfAbsent('thumb:$path', () async {
+      try {
+        final target = File('${Directory.systemTemp.path}/cutclub_${path.hashCode}_thumb.jpg');
+        if (await target.exists()) return target;
+        final result = await Process.run('ffmpeg', ['-y','-ss','1','-i',path,'-frames:v','1','-vf','scale=240:-1','-q:v','5',target.path]);
+        return result.exitCode == 0 && await target.exists() ? target : null;
+      } catch (_) { return null; }
+    });
+  }
+
+  static Future<File?> waveformFile(String path) {
+    return _visualCache.putIfAbsent('wave:$path', () async {
+      try {
+        final target = File('${Directory.systemTemp.path}/cutclub_${path.hashCode}_wave.png');
+        if (await target.exists()) return target;
+        final result = await Process.run('ffmpeg', ['-y','-i',path,'-filter_complex','showwavespic=s=600x90:colors=0x65D6C5','-frames:v','1',target.path]);
+        return result.exitCode == 0 && await target.exists() ? target : null;
+      } catch (_) { return null; }
+    });
+  }
+
   static Future<Duration?> probeDuration(String path) async {
     try {
       final result = await Process.run('ffprobe', ['-v','error','-show_entries','format=duration','-of','default=noprint_wrappers=1:nokey=1',path]);
