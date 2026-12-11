@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show FontFeature;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
@@ -25,12 +25,15 @@ class _VideoPreviewState extends State<VideoPreview> {
   StreamSubscription<Duration>? _positionSubscription;
   StreamSubscription<Duration>? _durationSubscription;
   StreamSubscription<String>? _errorSubscription;
+  Timer? _frameTimer;
 
   Duration position = Duration.zero;
   Duration duration = Duration.zero;
   String? loadedPath;
   String? error;
+  Uint8List? frameBytes;
   bool loading = false;
+  bool _capturingFrame = false;
   int _loadRequest = 0;
 
   @override
@@ -62,9 +65,44 @@ class _VideoPreviewState extends State<VideoPreview> {
     }
   }
 
+  Future<void> _captureFrame() async {
+    if (!Platform.isLinux ||
+        _capturingFrame ||
+        loadedPath == null ||
+        widget.clip?.isAudio == true ||
+        widget.clip?.isImage == true) {
+      return;
+    }
+    _capturingFrame = true;
+    try {
+      final bytes = await player.screenshot(format: 'image/jpeg');
+      if (bytes != null && bytes.isNotEmpty && mounted) {
+        setState(() => frameBytes = bytes);
+      }
+    } catch (_) {
+      // Keep native Video texture as a fallback if screenshot is unavailable.
+    } finally {
+      _capturingFrame = false;
+    }
+  }
+
+  void _startFrameCapture() {
+    _frameTimer?.cancel();
+    if (!Platform.isLinux) return;
+    // The compatibility renderer uses decoded mpv screenshots rather than
+    // Flutter's external GL texture, which may be black on some Linux stacks.
+    _frameTimer = Timer.periodic(
+      const Duration(milliseconds: 120),
+      (_) => _captureFrame(),
+    );
+    _captureFrame();
+  }
+
   Future<void> _loadClip(TimelineClip? clip) async {
     final request = ++_loadRequest;
     final mediaPath = clip?.mediaPath;
+    _frameTimer?.cancel();
+    _frameTimer = null;
 
     if (clip == null || clip.isAudio || mediaPath == null) {
       loadedPath = null;
@@ -72,6 +110,7 @@ class _VideoPreviewState extends State<VideoPreview> {
         setState(() {
           loading = false;
           error = null;
+          frameBytes = null;
           position = Duration.zero;
           duration = Duration.zero;
         });
@@ -86,6 +125,7 @@ class _VideoPreviewState extends State<VideoPreview> {
         setState(() {
           loading = false;
           error = null;
+          frameBytes = null;
           position = Duration.zero;
           duration = Duration.zero;
         });
@@ -95,6 +135,7 @@ class _VideoPreviewState extends State<VideoPreview> {
     }
 
     if (loadedPath == mediaPath && player.state.duration > Duration.zero) {
+      _startFrameCapture();
       return;
     }
 
@@ -103,6 +144,7 @@ class _VideoPreviewState extends State<VideoPreview> {
       setState(() {
         loading = true;
         error = null;
+        frameBytes = null;
         position = Duration.zero;
         duration = Duration.zero;
       });
@@ -114,6 +156,7 @@ class _VideoPreviewState extends State<VideoPreview> {
       await player.open(Media(mediaPath), play: true);
       if (request == _loadRequest && mounted) {
         await player.play();
+        _startFrameCapture();
       }
     } catch (exception) {
       if (request == _loadRequest && mounted) {
@@ -176,6 +219,7 @@ class _VideoPreviewState extends State<VideoPreview> {
   @override
   void dispose() {
     _loadRequest++;
+    _frameTimer?.cancel();
     _positionSubscription?.cancel();
     _durationSubscription?.cancel();
     _errorSubscription?.cancel();
@@ -205,13 +249,13 @@ class _VideoPreviewState extends State<VideoPreview> {
       viewer = const _PreviewMessage(
         icon: Icons.graphic_eq,
         title: 'AUDIO CLIP',
-        subtitle: 'Аудиофайл добавлен на дорожку AUDIO.',
+        subtitle: 'Аудиофайл находится на дорожке AUDIO.',
       );
     } else if (isImage) {
       final image = Image.file(
         File(clip.mediaPath),
         fit: BoxFit.contain,
-        errorBuilder: (_, error, __) => _PreviewMessage(
+        errorBuilder: (_, error, _) => _PreviewMessage(
           icon: Icons.broken_image_outlined,
           title: 'IMAGE ERROR',
           subtitle: error.toString(),
@@ -238,6 +282,15 @@ class _VideoPreviewState extends State<VideoPreview> {
         subtitle: error!,
         color: CutClubColors.danger,
       );
+    } else if (frameBytes != null) {
+      final image = Image.memory(
+        frameBytes!,
+        fit: BoxFit.contain,
+        gaplessPlayback: true,
+      );
+      viewer = videoFilter == null
+          ? image
+          : ColorFiltered(colorFilter: videoFilter, child: image);
     } else {
       final video = Video(controller: controller);
       viewer = AspectRatio(
@@ -299,7 +352,6 @@ class _VideoPreviewState extends State<VideoPreview> {
                     style: const TextStyle(
                       fontSize: 10,
                       color: CutClubColors.textMuted,
-                      fontFeatures: [FontFeature.tabularFigures()],
                     )),
                 Expanded(
                   child: Slider(
@@ -315,12 +367,18 @@ class _VideoPreviewState extends State<VideoPreview> {
                             ),
                   ),
                 ),
+                if (Platform.isLinux && !isImage && !isAudio && clip != null)
+                  const Tooltip(
+                    message: 'Linux compatibility renderer: periodic decoded frames',
+                    child: Icon(Icons.memory_outlined,
+                        size: 13, color: CutClubColors.mint),
+                  ),
+                const SizedBox(width: 8),
                 Text(
                   isImage ? 'STILL' : _formatTime(duration),
                   style: const TextStyle(
                     fontSize: 10,
                     color: CutClubColors.textMuted,
-                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
                 const SizedBox(width: 16),
