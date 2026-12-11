@@ -3,7 +3,7 @@ class ProjectHubScreen extends StatefulWidget {const ProjectHubScreen({super.key
 class _ProjectHubScreenState extends State<ProjectHubScreen>{
  final store=ProjectStore();final search=TextEditingController();List<CutProject> projects=[];bool loading=true;
  @override void initState(){super.initState();_load();} @override void dispose(){search.dispose();super.dispose();}
- Future<void> _load() async {final p=await store.load();if(mounted)setState(()=>{projects=p,loading=false});}
+ Future<void> _load() async {final p=await store.load();if(mounted)setState(() { projects=p; loading=false; });}
  Future<void> _save()=>store.save(projects);
  Future<void> _create() async {final c=TextEditingController(text:'Untitled project');final name=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('New project'),content:TextField(controller:c,autofocus:true),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,c.text.trim()),child:const Text('Create'))]));c.dispose();if(name==null||name.isEmpty)return;final n=DateTime.now();final p=CutProject(id:n.microsecondsSinceEpoch.toString(),name:name,format:'YouTube · 16:9',createdAt:n,updatedAt:n);setState(()=>projects.insert(0,p));await _save();if(mounted)_open(p);}
  Future<void> _open(CutProject p) async {await Navigator.push(context,MaterialPageRoute(builder:(_)=>EditorScreen(project:p,onChanged:()async{p.updatedAt=DateTime.now();await _save();})));if(mounted)setState((){});}
