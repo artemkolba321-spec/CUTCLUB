@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import '../models/timeline_clip.dart';
 
@@ -84,19 +85,101 @@ class MediaTools {
     }
   }
 
+  static String _audioFilterChain(TimelineClip clip) {
+    final filters = <String>[];
+
+    if (clip.eqEnabled) {
+      filters.addAll([
+        'equalizer=f=120:t=q:w=0.85:g=${clip.eqLowDb.toStringAsFixed(2)}',
+        'equalizer=f=1200:t=q:w=1.0:g=${clip.eqMidDb.toStringAsFixed(2)}',
+        'equalizer=f=8500:t=q:w=0.8:g=${clip.eqHighDb.toStringAsFixed(2)}',
+      ]);
+    }
+
+    if (clip.deEsserEnabled) {
+      final intensity = clip.deEsserIntensity.clamp(0.0, 1.0);
+      filters.add('deesser=i=${intensity.toStringAsFixed(2)}:m=0.5:f=0.5');
+    }
+
+    if (clip.expanderEnabled) {
+      final threshold = clip.expanderThresholdDb.clamp(-70.0, -10.0);
+      final ratio = clip.expanderRatio.clamp(1.0, 4.0);
+      final lowerOutput = threshold + (-80.0 - threshold) * ratio;
+      filters.add(
+        'compand=attacks=5:decays=120:points='
+        '-80/${lowerOutput.toStringAsFixed(1)}|'
+        '${threshold.toStringAsFixed(1)}/${threshold.toStringAsFixed(1)}|0/0',
+      );
+    }
+
+    if (clip.compressorEnabled) {
+      final threshold = math.pow(
+        10,
+        clip.compressorThresholdDb.clamp(-36.0, -3.0) / 20,
+      ).toDouble();
+      filters.add(
+        'acompressor=threshold=${threshold.toStringAsFixed(5)}'
+        ':ratio=${clip.compressorRatio.clamp(1.0, 12.0).toStringAsFixed(2)}'
+        ':attack=${clip.compressorAttackMs.clamp(1.0, 200.0).toStringAsFixed(0)}'
+        ':release=${clip.compressorReleaseMs.clamp(20.0, 1000.0).toStringAsFixed(0)}'
+        ':makeup=${clip.compressorMakeup.clamp(1.0, 4.0).toStringAsFixed(2)}',
+      );
+    }
+
+    return filters.join(',');
+  }
+
+  static String _videoEffectChain(TimelineClip clip) {
+    final filters = <String>[];
+    final amount = clip.intensity.clamp(0.0, 1.0);
+
+    switch (clip.effect) {
+      case 'mono':
+        filters.add('hue=s=${(1 - amount).toStringAsFixed(2)}');
+        break;
+      case 'warm':
+        filters.add(
+          'colorbalance=rs=${(0.10 * amount).toStringAsFixed(3)}'
+          ':gs=${(0.025 * amount).toStringAsFixed(3)}'
+          ':bs=${(-0.10 * amount).toStringAsFixed(3)}',
+        );
+        break;
+      case 'cool':
+        filters.add(
+          'colorbalance=rs=${(-0.10 * amount).toStringAsFixed(3)}'
+          ':gs=${(0.015 * amount).toStringAsFixed(3)}'
+          ':bs=${(0.10 * amount).toStringAsFixed(3)}',
+        );
+        break;
+      case 'vivid':
+        filters.add(
+          'eq=saturation=${(1 + 0.7 * amount).toStringAsFixed(2)}'
+          ':contrast=${(1 + 0.10 * amount).toStringAsFixed(2)}',
+        );
+        break;
+    }
+    return filters.join(',');
+  }
+
   static Future<ExportResult> exportProject({
     required List<TimelineClip> clips,
     required String outputPath,
     required void Function(String) onProgress,
     bool previewMode = false,
   }) async {
-    final videos = clips.where((clip) => !clip.isAudio).toList()
+    final videos = clips.where((clip) => clip.isVideo).toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+    final overlays = clips.where((clip) => clip.isVideoOverlay).toList()
       ..sort((a, b) => a.start.compareTo(b.start));
     final audios = clips.where((clip) => clip.isAudio).toList()
       ..sort((a, b) => a.start.compareTo(b.start));
 
     if (videos.isEmpty) {
-      throw Exception('Добавьте хотя бы один клип на дорожку VIDEO.');
+      throw Exception('Добавьте видео или изображение на дорожку VIDEO.');
+    }
+    final invalidOverlays = overlays.where((clip) => !clip.isImage).toList();
+    if (invalidOverlays.isNotEmpty) {
+      throw Exception('На дорожке OVERLAY пока поддерживаются только изображения.');
     }
 
     final missing = clips.where((clip) => !File(clip.mediaPath).existsSync());
@@ -104,11 +187,10 @@ class MediaTools {
       throw Exception('Файл не найден: ${missing.first.mediaPath}');
     }
 
+    final inputs = [...videos, ...overlays, ...audios];
     final args = <String>['-y'];
-    final allClips = [...videos, ...audios];
-    for (final clip in allClips) {
+    for (final clip in inputs) {
       if (clip.isImage) {
-        // Turn a still image into a finite 30 fps input matching its clip length.
         args.addAll([
           '-loop', '1',
           '-framerate', '30',
@@ -131,63 +213,85 @@ class MediaTools {
           'setpts=PTS-STARTPTS,'
           'scale=$width:$height:force_original_aspect_ratio=decrease,'
           'pad=$width:$height:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30';
-
-      final amount = clip.intensity.clamp(0.0, 1.0);
-      switch (clip.effect) {
-        case 'mono':
-          chain += ',hue=s=${(1 - amount).toStringAsFixed(2)}';
-          break;
-        case 'warm':
-          chain += ',colorbalance=rs=${(0.10 * amount).toStringAsFixed(3)}'
-              ':gs=${(0.025 * amount).toStringAsFixed(3)}'
-              ':bs=${(-0.10 * amount).toStringAsFixed(3)}';
-          break;
-        case 'cool':
-          chain += ',colorbalance=rs=${(-0.10 * amount).toStringAsFixed(3)}'
-              ':gs=${(0.015 * amount).toStringAsFixed(3)}'
-              ':bs=${(0.10 * amount).toStringAsFixed(3)}';
-          break;
-        case 'vivid':
-          chain += ',eq=saturation=${(1 + 0.7 * amount).toStringAsFixed(2)}'
-              ':contrast=${(1 + 0.10 * amount).toStringAsFixed(2)}';
-          break;
+      final effects = _videoEffectChain(clip);
+      if (effects.isNotEmpty) chain += ',$effects';
+      final fadeIn = clip.fadeIn.clamp(0.0, 3.0);
+      final fadeOut = clip.fadeOut.clamp(0.0, 3.0);
+      if (fadeIn > 0) {
+        chain += ',fade=t=in:st=0:d=${fadeIn.toStringAsFixed(2)}';
+      }
+      if (fadeOut > 0) {
+        final start = (clip.duration - fadeOut).clamp(0.0, clip.duration);
+        chain += ',fade=t=out:st=${start.toStringAsFixed(2)}:d=${fadeOut.toStringAsFixed(2)}';
       }
       filters.add('$chain[$label]');
       videoLabels.add('[$label]');
     }
     filters.add(
-      '${videoLabels.join()}concat=n=${videos.length}:v=1:a=0[vout]',
+      '${videoLabels.join()}concat=n=${videos.length}:v=1:a=0[vbase]',
     );
 
-    // A linked item on AUDIO represents the sound from its matching video.
-    // Avoid mixing that source a second time from the VIDEO item.
-    var videoCursor = 0.0;
+    var currentVideoLabel = 'vbase';
+    for (var index = 0; index < overlays.length; index++) {
+      final clip = overlays[index];
+      final inputIndex = videos.length + index;
+      final overlayLabel = 'overlay$index';
+      final outputLabel = 'vcomp$index';
+      final scale = clip.overlayScale.clamp(0.05, 1.5);
+      final x = clip.overlayX.clamp(0.0, 1.0);
+      final y = clip.overlayY.clamp(0.0, 1.0);
+      final opacity = clip.overlayOpacity.clamp(0.0, 1.0);
+      final start = clip.start.clamp(0.0, 999999.0);
+      final end = (clip.start + clip.duration).clamp(start, 999999.0);
+
+      filters.add(
+        '[$inputIndex:v:0]scale=iw*$scale:ih*$scale,format=rgba,'
+        'colorchannelmixer=aa=$opacity[$overlayLabel]',
+      );
+      filters.add(
+        '[$currentVideoLabel][$overlayLabel]'
+        'overlay=x=(W-w)*$x:y=(H-h)*$y:eof_action=pass:'
+        'enable=\\'between(t,$start,$end)\\'[$outputLabel]',
+      );
+      currentVideoLabel = outputLabel;
+    }
+
+    // Audio from video sources is kept on the AUDIO lane as a linked clip.
+    // Avoid adding that same source twice.
     for (var index = 0; index < videos.length; index++) {
       final clip = videos[index];
       final hasLinkedLane = audios.any((audio) =>
           audio.linkedAudio &&
           audio.mediaPath == clip.mediaPath &&
           (audio.start - clip.start).abs() < 0.02);
-      if (!clip.isImage &&
-          await hasAudio(clip.mediaPath) &&
-          !hasLinkedLane) {
+      if (!clip.isImage && await hasAudio(clip.mediaPath) && !hasLinkedLane) {
         final label = 'va$index';
-        final delay = (videoCursor * 1000).round();
-        filters.add('[$index:a:0]atrim=duration=${clip.duration.toStringAsFixed(3)},'
-            'asetpts=PTS-STARTPTS,adelay=$delay|$delay,volume=1[$label]');
+        final delay = (videos.take(index).fold<double>(
+                  0,
+                  (sum, item) => sum + item.duration,
+                ) *
+                1000)
+            .round();
+        filters.add(
+          '[$index:a:0]atrim=duration=${clip.duration.toStringAsFixed(3)},'
+          'asetpts=PTS-STARTPTS,adelay=$delay|$delay[$label]',
+        );
         audioLabels.add('[$label]');
       }
-      videoCursor += clip.duration;
     }
 
+    final audioInputOffset = videos.length + overlays.length;
     for (var index = 0; index < audios.length; index++) {
       final clip = audios[index];
-      final input = videos.length + index;
       if (!await hasAudio(clip.mediaPath)) continue;
+      final input = audioInputOffset + index;
       final label = 'a$index';
       final delay = (clip.start * 1000).round();
-      filters.add('[$input:a:0]atrim=duration=${clip.duration.toStringAsFixed(3)},'
-          'asetpts=PTS-STARTPTS,adelay=$delay|$delay[$label]');
+      var chain = '[$input:a:0]atrim=duration=${clip.duration.toStringAsFixed(3)},'
+          'asetpts=PTS-STARTPTS,adelay=$delay|$delay';
+      final audioEffects = _audioFilterChain(clip);
+      if (audioEffects.isNotEmpty) chain += ',$audioEffects';
+      filters.add('$chain[$label]');
       audioLabels.add('[$label]');
     }
 
@@ -199,8 +303,10 @@ class MediaTools {
     }
 
     args.addAll([
-      '-filter_complex', filters.join(';'),
-      '-map', '[vout]',
+      '-filter_complex',
+      filters.join(';'),
+      '-map',
+      '[$currentVideoLabel]',
       if (audioLabels.isNotEmpty) ...['-map', '[aout]'],
       '-c:v', 'libx264',
       '-preset', previewMode ? 'ultrafast' : 'medium',
@@ -213,12 +319,14 @@ class MediaTools {
 
     onProgress(previewMode
         ? 'Собираю preview последовательности…'
-        : 'Рендерю видео и применяю эффекты…');
+        : 'Рендерю видео, overlays, эффекты и звук…');
     final result = await Process.run('ffmpeg', args);
     if (result.exitCode != 0) {
       final details = '${result.stderr}'.trim();
       throw Exception(
-        details.isEmpty ? 'FFmpeg завершился с кодом ${result.exitCode}' : details,
+        details.isEmpty
+            ? 'FFmpeg завершился с кодом ${result.exitCode}'
+            : details,
       );
     }
     return ExportResult(
