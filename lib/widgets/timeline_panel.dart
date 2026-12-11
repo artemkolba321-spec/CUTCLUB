@@ -16,6 +16,7 @@ class TimelinePanel extends StatelessWidget {
     required this.onMove,
     required this.onResize,
     required this.onDelete,
+    required this.onSplit,
     required this.onPlay,
     this.preparingPreview = false,
   });
@@ -27,6 +28,7 @@ class TimelinePanel extends StatelessWidget {
   final void Function(TimelineClip, double) onMove;
   final void Function(TimelineClip, double) onResize;
   final VoidCallback onDelete;
+  final VoidCallback onSplit;
   final VoidCallback onPlay;
   final bool preparingPreview;
 
@@ -73,6 +75,11 @@ class TimelinePanel extends StatelessWidget {
                       color: CutClubColors.textMuted,
                     )),
                 const Spacer(),
+                IconButton(
+                  tooltip: 'Split selected clip into two equal parts',
+                  onPressed: selectedId == null ? null : onSplit,
+                  icon: const Icon(Icons.content_cut, size: 18),
+                ),
                 OutlinedButton.icon(
                   onPressed: preparingPreview ||
                           clips.where((clip) => clip.isVideo).isEmpty
@@ -201,7 +208,7 @@ class TimelinePanel extends StatelessWidget {
     };
     final emptyMessage = switch (track) {
       1 => 'Drop audio files or video sound here',
-      2 => 'Drop PNG / JPG here to place it over the video',
+      2 => 'Drop images or videos here to place them over the video',
       _ => 'Drop video clips or still images here',
     };
 
@@ -238,7 +245,10 @@ class TimelinePanel extends StatelessWidget {
             builder: (laneContext) => DragTarget<String>(
               onWillAcceptWithDetails: (details) {
                 if (track == 2) {
-                  return TimelineClip.isImagePath(details.data);
+                  return TimelineClip.isImagePath(details.data) ||
+                      TimelineClip.videoExtensions.contains(
+                        TimelineClip.extensionOf(details.data),
+                      );
                 }
                 if (track == 1) {
                   return TimelineClip.isAudioPath(details.data) ||
