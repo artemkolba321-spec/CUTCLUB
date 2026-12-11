@@ -252,7 +252,7 @@ class MediaTools {
       filters.add(
         '[$currentVideoLabel][$overlayLabel]'
         'overlay=x=(W-w)*$x:y=(H-h)*$y:eof_action=pass:'
-        'enable=\\'between(t,$start,$end)\\'[$outputLabel]',
+        "enable='between(t,$start,$end)'[$outputLabel]",
       );
       currentVideoLabel = outputLabel;
     }
