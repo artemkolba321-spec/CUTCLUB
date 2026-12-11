@@ -27,6 +27,7 @@ class _VideoPreviewState extends State<VideoPreview> {
   StreamSubscription<Duration>? _positionSubscription;
   StreamSubscription<Duration>? _durationSubscription;
   StreamSubscription<String>? _errorSubscription;
+  StreamSubscription<bool>? _playingSubscription;
   Timer? _frameTimer;
 
   Duration position = Duration.zero;
@@ -58,6 +59,16 @@ class _VideoPreviewState extends State<VideoPreview> {
         error = value;
         loading = false;
       });
+    });
+    _playingSubscription = player.stream.playing.listen((playing) {
+      if (!Platform.isLinux || loadedPath == null) return;
+      if (playing) {
+        _startFrameCapture();
+      } else {
+        _frameTimer?.cancel();
+        _frameTimer = null;
+        _captureFrame();
+      }
     });
     _loadClip(widget.clip);
   }
@@ -100,11 +111,14 @@ class _VideoPreviewState extends State<VideoPreview> {
     if (!Platform.isLinux) return;
     // The compatibility renderer uses decoded mpv screenshots rather than
     // Flutter's external GL texture, which may be black on some Linux stacks.
-    _frameTimer = Timer.periodic(
-      const Duration(milliseconds: 120),
-      (_) => _captureFrame(),
-    );
-    _captureFrame();
+    if (player.state.playing) {
+      _frameTimer = Timer.periodic(
+        const Duration(milliseconds: 300),
+        (_) => _captureFrame(),
+      );
+    }
+    // Let mpv decode before requesting the initial screenshot.
+    Future<void>.delayed(const Duration(milliseconds: 350), _captureFrame);
   }
 
   Future<void> _loadClip(TimelineClip? clip) async {
@@ -247,6 +261,7 @@ class _VideoPreviewState extends State<VideoPreview> {
     _positionSubscription?.cancel();
     _durationSubscription?.cancel();
     _errorSubscription?.cancel();
+    _playingSubscription?.cancel();
     player.dispose();
     super.dispose();
   }
