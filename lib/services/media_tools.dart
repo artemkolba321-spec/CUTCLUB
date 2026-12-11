@@ -13,6 +13,32 @@ class ExportResult {
 class MediaTools {
   static final Map<String, Future<File?>> _visualCache = {};
 
+  static Future<File?> previewImageFile(String path) {
+    return _visualCache.putIfAbsent('image-preview:$path', () async {
+      try {
+        final source = File(path);
+        if (!await source.exists()) return null;
+        final target = File(
+          '${Directory.systemTemp.path}/cutclub_${path.hashCode}_preview.jpg',
+        );
+        if (await target.exists() && await target.length() > 0) return target;
+        final result = await Process.run('ffmpeg', [
+          '-y', '-i', path, '-frames:v', '1',
+          '-vf', 'scale=1600:900:force_original_aspect_ratio=decrease',
+          '-q:v', '2', target.path,
+        ]);
+        if (result.exitCode == 0 &&
+            await target.exists() &&
+            await target.length() > 0) {
+          return target;
+        }
+        return source;
+      } catch (_) {
+        return File(path).existsSync() ? File(path) : null;
+      }
+    });
+  }
+
   static Future<File?> thumbnailFile(String path) {
     return _visualCache.putIfAbsent('thumb:$path', () async {
       try {
@@ -177,11 +203,6 @@ class MediaTools {
     if (videos.isEmpty) {
       throw Exception('Добавьте видео или изображение на дорожку VIDEO.');
     }
-    final invalidOverlays = overlays.where((clip) => !clip.isImage).toList();
-    if (invalidOverlays.isNotEmpty) {
-      throw Exception('На дорожке OVERLAY пока поддерживаются только изображения.');
-    }
-
     final missing = clips.where((clip) => !File(clip.mediaPath).existsSync());
     if (missing.isNotEmpty) {
       throw Exception('Файл не найден: ${missing.first.mediaPath}');
@@ -243,7 +264,13 @@ class MediaTools {
       final opacity = clip.overlayOpacity.clamp(0.0, 1.0);
       final start = clip.start.clamp(0.0, 999999.0);
 
-      var overlayChain = '[$inputIndex:v:0]scale=iw*$scale:ih*$scale';
+      var overlayChain = '[$inputIndex:v:0]';
+      if (!clip.isImage) {
+        overlayChain +=
+            'trim=duration=${clip.duration.toStringAsFixed(3)},'
+            'setpts=PTS-STARTPTS,';
+      }
+      overlayChain += 'scale=iw*$scale:ih*$scale';
       final overlayEffects = _videoEffectChain(clip);
       if (overlayEffects.isNotEmpty) overlayChain += ',$overlayEffects';
       overlayChain += ',format=rgba,colorchannelmixer=aa=$opacity,'
