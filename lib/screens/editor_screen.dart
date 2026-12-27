@@ -117,8 +117,10 @@ class _EditorScreenState extends State<EditorScreen> {
         await MediaTools.hasAudio(path);
     if (!mounted) return;
 
-    final targetTrack = isAudioFile ? 1 : requestedTrack;
-    if (targetTrack == 1 && !isAudioFile && !hasEmbeddedAudio) {
+    final targetTrack = isAudioFile
+        ? (requestedTrack >= 4 ? requestedTrack : 1)
+        : requestedTrack;
+    if ((targetTrack == 1 || targetTrack >= 4) && !isAudioFile && !hasEmbeddedAudio) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(isImageFile
