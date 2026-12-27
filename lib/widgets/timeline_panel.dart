@@ -49,7 +49,7 @@ class TimelinePanel extends StatelessWidget {
     final timelineWidth = end * pixelsPerSecond;
 
     return Container(
-      height: 300,
+      height: 520,
       decoration: const BoxDecoration(
         color: CutClubColors.panel,
         border: Border(top: BorderSide(color: CutClubColors.border)),
@@ -163,30 +163,20 @@ class TimelinePanel extends StatelessWidget {
           ),
           Expanded(
             child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SizedBox(
-                width: labelWidth + timelineWidth,
-                child: Column(
-                  children: [
-                    _buildLane(
-                      0,
-                      'VIDEO',
-                      CutClubColors.violet,
-                      timelineWidth,
-                    ),
-                    _buildLane(
-                      2,
-                      'OVERLAY',
-                      const Color(0xFF66A5FF),
-                      timelineWidth,
-                    ),
-                    _buildLane(
-                      1,
-                      'AUDIO',
-                      CutClubColors.mint,
-                      timelineWidth,
-                    ),
-                  ],
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: labelWidth + timelineWidth,
+                  child: Column(
+                    children: [
+                      _buildLane(0, 'V1', CutClubColors.violet, timelineWidth),
+                      _buildLane(2, 'V2', const Color(0xFF66A5FF), timelineWidth),
+                      _buildLane(3, 'V3', const Color(0xFFB18AE8), timelineWidth),
+                      _buildLane(1, 'A1', CutClubColors.mint, timelineWidth),
+                      _buildLane(4, 'A2', const Color(0xFFE0A85C), timelineWidth),
+                      _buildLane(5, 'A3', const Color(0xFFD47CB5), timelineWidth),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -204,13 +194,13 @@ class TimelinePanel extends StatelessWidget {
   ) {
     final items = clips.where((clip) => clip.track == track).toList();
     final icon = switch (track) {
-      1 => Icons.graphic_eq,
-      2 => Icons.layers_outlined,
+      1 || 4 || 5 => Icons.graphic_eq,
+      2 || 3 => Icons.layers_outlined,
       _ => Icons.movie_outlined,
     };
     final emptyMessage = switch (track) {
-      1 => 'Drop audio files or video sound here',
-      2 => 'Drop images or videos here to place them over the video',
+      1 || 4 || 5 => 'Drop audio files here',
+      2 || 3 => 'Drop images or videos here as overlays',
       _ => 'Drop video clips or still images here',
     };
 
@@ -246,13 +236,13 @@ class TimelinePanel extends StatelessWidget {
           Builder(
             builder: (laneContext) => DragTarget<String>(
               onWillAcceptWithDetails: (details) {
-                if (track == 2) {
+                if (track == 2 || track == 3) {
                   return TimelineClip.isImagePath(details.data) ||
                       TimelineClip.videoExtensions.contains(
                         TimelineClip.extensionOf(details.data),
                       );
                 }
-                if (track == 1) {
+                if (track == 1 || track >= 4) {
                   return TimelineClip.isAudioPath(details.data) ||
                       !TimelineClip.isImagePath(details.data);
                 }
