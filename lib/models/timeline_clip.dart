@@ -96,8 +96,8 @@ class TimelineClip {
   static bool isAudioPath(String path) =>
       audioExtensions.contains(extensionOf(path));
 
-  bool get isAudio => track == 1 || isAudioPath(mediaPath);
-  bool get isVideoOverlay => track == 2;
+  bool get isAudio => track == 1 || track >= 4 || isAudioPath(mediaPath);
+  bool get isVideoOverlay => track == 2 || track == 3;
   bool get isVideo => !isAudio && !isVideoOverlay;
   bool get isImage => !isAudio && isImagePath(mediaPath);
 
